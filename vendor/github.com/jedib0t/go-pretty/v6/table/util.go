@@ -1,8 +1,11 @@
 package table
 
 import (
+	"fmt"
 	"reflect"
 	"sort"
+	"strconv"
+	"unicode"
 )
 
 // AutoIndexColumnID returns a unique Column ID/Name for the given Column Number.
@@ -26,6 +29,48 @@ func widthEnforcerNone(col string, _ int) string {
 	return col
 }
 
+// convertValueToString converts a value to string using fast type assertions
+// for common numeric types before falling back to fmt.Sprint.
+//
+//gocyclo:ignore
+func convertValueToString(v interface{}) string {
+	switch val := v.(type) {
+	case int:
+		return strconv.FormatInt(int64(val), 10)
+	case int8:
+		return strconv.FormatInt(int64(val), 10)
+	case int16:
+		return strconv.FormatInt(int64(val), 10)
+	case int32:
+		return strconv.FormatInt(int64(val), 10)
+	case int64:
+		return strconv.FormatInt(val, 10)
+	case uint:
+		return strconv.FormatUint(uint64(val), 10)
+	case uint8:
+		return strconv.FormatUint(uint64(val), 10)
+	case uint16:
+		return strconv.FormatUint(uint64(val), 10)
+	case uint32:
+		return strconv.FormatUint(uint64(val), 10)
+	case uint64:
+		return strconv.FormatUint(val, 10)
+	case float32:
+		return strconv.FormatFloat(float64(val), 'g', -1, 32)
+	case float64:
+		return strconv.FormatFloat(val, 'g', -1, 64)
+	case bool:
+		if val {
+			return "true"
+		}
+		return "false"
+	case string:
+		return val
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
 // isNumber returns true if the argument is a numeric type; false otherwise.
 func isNumber(x interface{}) bool {
 	if x == nil {
@@ -42,6 +87,16 @@ func isNumber(x interface{}) bool {
 }
 
 type mergedColumnIndices map[int]int
+
+// contains reports whether the column is part of any of the merged ranges.
+func (m mergedColumnIndices) contains(colIdx int) bool {
+	for startIdx, endIdx := range m {
+		if colIdx >= startIdx && colIdx <= endIdx {
+			return true
+		}
+	}
+	return false
+}
 
 func objAsSlice(in interface{}) []interface{} {
 	var out []interface{}
@@ -100,4 +155,11 @@ func getSortedKeys(input map[int]map[int]int) ([]int, map[int][]int) {
 	}
 	sort.Ints(keys)
 	return keys, subkeysMap
+}
+
+// tsvIsTrailingSpace returns true if the rune is whitespace that can be trimmed
+// off the end of a line of TSV output: any whitespace but a tab, as a trailing
+// tab separates an empty field from the one before it.
+func tsvIsTrailingSpace(r rune) bool {
+	return r != '\t' && unicode.IsSpace(r)
 }
